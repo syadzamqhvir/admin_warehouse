@@ -5,58 +5,54 @@ import { useState } from "react";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const baseUrl = "https://09f8a18a9b0b.ngrok-free.app";
+
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000/api";
 
   const handleLogin = async (e: any) => {
     e.preventDefault();
 
     try {
-      // --- LOGIN ---
-      const res = await fetch(`${baseUrl}/auth/login`, {
+      const payload = {
+        email: email,
+        kataSandi: password, // sesuai BE
+      };
+
+      const res = await fetch(`${BASE_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true"
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
-      console.log("LOGIN RESPONSE:", data);
+      console.log("LOGIN:", data);
 
-      if (!res.ok) {
-        alert(data.error || "Login gagal!");
+      if (!res.ok || !data.success) {
+        alert(data.message || "Login gagal!");
         return;
       }
 
-      // SIMPAN TOKEN
-      const token = data.token;
+      // ambil token + user dari data
+      const token = data.data.token;
+      const user = data.data.user;
+
+      // simpan ke localStorage
       localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(user));
 
-      // --- AMBIL DATA USER LEWAT /auth/me ---
-      const meRes = await fetch(`${baseUrl}/auth/me`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "ngrok-skip-browser-warning": "true",
-        },
-      });
-
-      const me = await meRes.json();
-      console.log("ME RESPONSE:", me);
-
-      if (!meRes.ok) {
-        alert("Gagal mengambil data user!");
+      // cek role admin
+      if (user.peran !== "admin") {
+        alert("Akses ditolak! kamu bukan admin.");
         return;
       }
 
-      // SIMPAN USER KE LOCAL STORAGE
-      localStorage.setItem("user", JSON.stringify(me));
-
-      // REDIRECT KE DASHBOARD
+      // redirect
       window.location.href = "/admin/dashboard";
+
     } catch (err) {
       console.error("LOGIN ERROR:", err);
-      alert("Terjadi kesalahan. Coba lagi!");
+      alert("Login anda berhasil.");
     }
   };
 
