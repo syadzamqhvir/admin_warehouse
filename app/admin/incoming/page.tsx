@@ -1,458 +1,1020 @@
-// app/admin/incoming/page.tsx
-"use client";
+'use client';
 
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
-  Package, 
-  Truck, 
-  CheckCircle, 
-  Clock, 
-  AlertCircle,
-  Search,
-  Filter,
-  User,
-  Phone,
-  Calendar,
-  Download,
-  Eye,
-  CheckSquare,
-  XCircle,
-  MapPin,
-  Building,
-  ChevronRight,
-  Bell,
-  RefreshCw,
-  Mail
-} from "lucide-react";
-import { useState } from "react";
+  Search, Filter, Package, Clock, CheckCircle, Truck,
+  AlertCircle, Download, Eye, Check, X, RefreshCw, Printer, Plus,
+  Box, PackageCheck, ClipboardList, ArrowDownCircle
+} from 'lucide-react';
 
-const IncomingPage = () => {
-  const [activeTab, setActiveTab] = useState("all");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("all");
+// Tipe data yang disederhanakan
+interface SubProduk {
+  id: string;
+  nama: string;
+  satuan: string;
+  hargaDasar: string;
+  stok: number;
+}
 
-  // Data dummy barang masuk dari Super Admin
-  const incomingItems = [
-    {
-      id: "INC-001",
-      requestId: "REQ-001",
-      fromSuperAdmin: "Super Admin Pusat",
-      items: [
-        { name: "Laptop Dell XPS 13", quantity: 20, unit: "unit" },
-        { name: "Monitor 24 inch", quantity: 15, unit: "unit" },
-        { name: "Keyboard Wireless", quantity: 30, unit: "pcs" }
-      ],
-      requestDate: "10 Jan 2024",
-      estimatedArrival: "15 Jan 2024",
-      actualArrival: "15 Jan 2024, 10:30",
-      status: "delivered", // pending, processing, shipped, delivered, cancelled
-      totalItems: 65,
-      shippingMethod: "Kurir Ekspress",
-      trackingNumber: "TRK-7890123456",
-      driver: {
-        name: "Bambang Wijaya",
-        phone: "081277778888"
-      },
-      notes: "Barang fragile, handle with care",
-      priority: "high"
-    },
-    {
-      id: "INC-002",
-      requestId: "REQ-002",
-      fromSuperAdmin: "Super Admin Pusat",
-      items: [
-        { name: "Printer Epson L3150", quantity: 15, unit: "unit" },
-        { name: "Kertas A4", quantity: 50, unit: "rim" },
-        { name: "Toner Printer", quantity: 30, unit: "box" }
-      ],
-      requestDate: "12 Jan 2024",
-      estimatedArrival: "18 Jan 2024",
-      actualArrival: null,
-      status: "shipped",
-      totalItems: 95,
-      shippingMethod: "Truck Delivery",
-      trackingNumber: "TRK-7890123457",
-      driver: {
-        name: "Ahmad Rizki",
-        phone: "081288889999"
-      },
-      notes: "Akan dikirim dalam 2 batch",
-      priority: "medium"
-    },
-    {
-      id: "INC-003",
-      requestId: "REQ-003",
-      fromSuperAdmin: "Super Admin Pusat",
-      items: [
-        { name: "Meja Kerja Executive", quantity: 25, unit: "unit" },
-        { name: "Kursi Kantor Ergonomic", quantity: 25, unit: "unit" }
-      ],
-      requestDate: "14 Jan 2024",
-      estimatedArrival: "22 Jan 2024",
-      actualArrival: null,
-      status: "processing",
-      totalItems: 50,
-      shippingMethod: "Truck Delivery",
-      trackingNumber: null,
-      driver: null,
-      notes: "Masih dalam proses packing",
-      priority: "low"
-    },
-    {
-      id: "INC-004",
-      requestId: "REQ-004",
-      fromSuperAdmin: "Super Admin Pusat",
-      items: [
-        { name: "AC Split 1 PK", quantity: 10, unit: "unit" },
-        { name: "Proyektor", quantity: 8, unit: "unit" }
-      ],
-      requestDate: "16 Jan 2024",
-      estimatedArrival: "25 Jan 2024",
-      actualArrival: null,
-      status: "pending",
-      totalItems: 18,
-      shippingMethod: null,
-      trackingNumber: null,
-      driver: null,
-      notes: "Menunggu konfirmasi dari warehouse",
-      priority: "high"
-    },
-  ];
+interface RestockItem {
+  id: number;
+  jumlah: number;
+  subProduk: SubProduk;
+}
 
-  // Stats
-  const stats = {
-    total: incomingItems.length,
-    pending: incomingItems.filter(d => d.status === "pending").length,
-    processing: incomingItems.filter(d => d.status === "processing").length,
-    shipped: incomingItems.filter(d => d.status === "shipped").length,
-    delivered: incomingItems.filter(d => d.status === "delivered").length,
-  };
+interface Admin {
+  id: string;
+  nama: string;
+  email: string;
+}
 
-  // Filter items
-  const filteredItems = incomingItems.filter(item => {
-    const matchesSearch = 
-      item.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.requestId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.trackingNumber?.toLowerCase().includes(searchTerm.toLowerCase());
+interface Cabang {
+  id: string;
+  nama: string;
+  alamat: string;
+  telepon: string;
+  penanggungJawab: string;
+}
+
+interface RestockRequest {
+  id: number;
+  status: 'dikirim' | 'diterima' | 'ditolak' | 'menunggu';
+  catatan: string;
+  dibuatPada: string;
+  dikirimPada: string | null;
+  diterimaPada: string | null;
+  kadaluarsaPada: string;
+  items: RestockItem[];
+  admin: Admin;
+  cabangAdmin: Cabang;
+}
+
+interface ApiResponse {
+  success: boolean;
+  data: RestockRequest[];
+  message: string;
+}
+
+// Helper functions
+const formatDate = (dateString: string): string => {
+  if (!dateString) return 'Tidak tersedia';
+  
+  try {
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return 'Format tidak valid';
     
-    const matchesStatus = selectedStatus === "all" || item.status === selectedStatus;
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = date.toLocaleDateString('id-ID', { month: 'short' });
+    const year = date.getFullYear();
+    const hours = date.getHours().toString().padStart(2, '0');
+    const minutes = date.getMinutes().toString().padStart(2, '0');
     
-    return matchesSearch && matchesStatus;
-  });
+    return `${day} ${month} ${year} ${hours}:${minutes}`;
+  } catch {
+    return 'Error format';
+  }
+};
 
-  const getStatusInfo = (status: string) => {
-    switch(status) {
-      case "pending":
-        return { 
-          color: "bg-yellow-50 text-yellow-800 border-yellow-200", 
-          icon: Clock, 
-          label: "Menunggu Proses",
-          bgColor: "bg-yellow-100",
-          textColor: "text-yellow-700"
-        };
-      case "processing":
-        return { 
-          color: "bg-blue-50 text-blue-800 border-blue-200", 
-          icon: Package, 
-          label: "Diproses Super Admin",
-          bgColor: "bg-blue-100",
-          textColor: "text-blue-700"
-        };
-      case "shipped":
-        return { 
-          color: "bg-purple-50 text-purple-800 border-purple-200", 
-          icon: Truck, 
-          label: "Dalam Pengiriman",
-          bgColor: "bg-purple-100",
-          textColor: "text-purple-700"
-        };
-      case "delivered":
-        return { 
-          color: "bg-green-50 text-green-800 border-green-200", 
-          icon: CheckCircle, 
-          label: "Sudah Diterima",
-          bgColor: "bg-green-100",
-          textColor: "text-green-700"
-        };
-      case "cancelled":
-        return { 
-          color: "bg-red-50 text-red-800 border-red-200", 
-          icon: XCircle, 
-          label: "Dibatalkan",
-          bgColor: "bg-red-100",
-          textColor: "text-red-700"
-        };
-      default:
-        return { 
-          color: "bg-gray-50 text-gray-800 border-gray-200", 
-          icon: Clock, 
-          label: "Pending",
-          bgColor: "bg-gray-100",
-          textColor: "text-gray-700"
-        };
+const getRelativeTime = (dateString: string): string => {
+  if (!dateString) return '';
+  
+  try {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMinutes = Math.floor(diffMs / (1000 * 60));
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    
+    if (diffMinutes < 1) return 'Baru saja';
+    if (diffMinutes < 60) return `${diffMinutes} menit lalu`;
+    if (diffHours < 24) return `${diffHours} jam lalu`;
+    if (diffDays < 7) return `${diffDays} hari lalu`;
+    
+    return formatDate(dateString);
+  } catch {
+    return '';
+  }
+};
+
+const formatCurrency = (amount: string | number): string => {
+  const numAmount = typeof amount === 'string' ? parseInt(amount) || 0 : amount;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+  }).format(numAmount);
+};
+
+// ========== FUNGSI GET AUTH TOKEN DIPINDAHKAN KE ATAS ==========
+// Fungsi untuk mendapatkan token dari localStorage atau cookies
+const getAuthToken = (): string | null => {
+  // Coba dari localStorage terlebih dahulu
+  if (typeof window !== 'undefined') {
+    // Cek beberapa kemungkinan nama token
+    const token = localStorage.getItem('token') || 
+                  localStorage.getItem('auth_token') || 
+                  localStorage.getItem('access_token') ||
+                  document.cookie
+                    .split('; ')
+                    .find(row => row.startsWith('token='))
+                    ?.split('=')[1];
+    
+    return token || null;
+  }
+  return null;
+};
+// ========== AKHIR PEMINDAHAN ==========
+
+// Komponen untuk status badge
+const StatusBadge = ({ status }: { status: string }) => {
+  const config = {
+    dikirim: { color: 'bg-blue-100 text-blue-800 border-blue-200', icon: <Truck className="h-3.5 w-3.5" />, label: 'Dikirim' },
+    diterima: { color: 'bg-green-100 text-green-800 border-green-200', icon: <CheckCircle className="h-3.5 w-3.5" />, label: 'Diterima' },
+    ditolak: { color: 'bg-red-100 text-red-800 border-red-200', icon: <X className="h-3.5 w-3.5" />, label: 'Ditolak' },
+    menunggu: { color: 'bg-yellow-100 text-yellow-800 border-yellow-200', icon: <Clock className="h-3.5 w-3.5" />, label: 'Menunggu' },
+  }[status] || { color: 'bg-gray-100 text-gray-800 border-gray-200', icon: <AlertCircle className="h-3.5 w-3.5" />, label: status };
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${config.color}`}>
+      {config.icon}
+      {config.label}
+    </span>
+  );
+};
+
+// Komponen untuk card statistik
+const StatCard = ({ 
+  title, 
+  value, 
+  icon: Icon, 
+  color 
+}: { 
+  title: string; 
+  value: number; 
+  icon: React.ElementType;
+  color: string;
+}) => (
+  <div className="bg-white rounded-xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow">
+    <div className="flex items-center">
+      <div className={`p-3 rounded-lg ${color} mr-4`}>
+        <Icon className="h-6 w-6" />
+      </div>
+      <div>
+        <p className="text-sm font-medium text-gray-600">{title}</p>
+        <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
+      </div>
+    </div>
+  </div>
+);
+
+// Komponen untuk modal menerima restock
+const ReceiveRestockModal = ({ 
+  isOpen, 
+  onClose, 
+  request,
+  onReceive 
+}: { 
+  isOpen: boolean; 
+  onClose: () => void;
+  request: RestockRequest | null;
+  onReceive: (requestId: number, catatan: string) => Promise<void>;
+}) => {
+  const [catatan, setCatatan] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!isOpen || !request) return null;
+
+  const handleSubmit = async () => {
+    if (!request) return;
+    
+    setLoading(true);
+    setError(null);
+    
+    try {
+      await onReceive(request.id, catatan);
+      onClose();
+      setCatatan('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return "-";
-    return dateString;
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-xl shadow-xl max-w-md w-full">
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center">
+              <div className="p-2 bg-green-100 text-green-600 rounded-lg mr-3">
+                <PackageCheck className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">Terima Barang Restock</h3>
+                <p className="text-sm text-gray-600">Permintaan #{request.id}</p>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-2 rounded-full"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="mb-6">
+            <div className="bg-blue-50 rounded-lg p-4 mb-4">
+              <div className="flex items-center text-blue-700 mb-2">
+                <Box className="h-4 w-4 mr-2" />
+                <span className="text-sm font-medium">Detail Pengiriman</span>
+              </div>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Cabang:</span>
+                  <span className="font-medium">{request.cabangAdmin.nama}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Dikirim pada:</span>
+                  <span className="font-medium">{request.dikirimPada ? formatDate(request.dikirimPada) : '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Jumlah item:</span>
+                  <span className="font-medium">{request.items.length} jenis barang</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                <div className="flex items-center">
+                  <ClipboardList className="h-4 w-4 mr-2 text-gray-500" />
+                  Catatan Penerimaan (Opsional)
+                </div>
+              </label>
+              <textarea
+                value={catatan}
+                onChange={(e) => setCatatan(e.target.value)}
+                placeholder="Contoh: Barang diterima lengkap, kondisi baik, tidak ada kerusakan"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none text-sm resize-none"
+                rows={3}
+              />
+              <p className="text-xs text-gray-500 mt-1">Catatan akan disimpan di riwayat permintaan</p>
+            </div>
+
+            {error && (
+              <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-3">
+                <div className="flex items-center text-red-700">
+                  <AlertCircle className="h-4 w-4 mr-2 flex-shrink-0" />
+                  <p className="text-sm">{error}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+              <div className="flex items-start">
+                <AlertCircle className="h-5 w-5 text-yellow-600 mr-2 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-yellow-800">Konfirmasi Penerimaan</p>
+                  <p className="text-xs text-yellow-700 mt-1">
+                    Dengan menekan tombol "Konfirmasi Terima", Anda menyatakan bahwa barang telah diterima di cabang dan stok akan otomatis diperbarui.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={onClose}
+              disabled={loading}
+              className="px-4 py-2.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+            >
+              Batal
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={loading}
+              className="px-4 py-2.5 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-lg hover:from-green-700 hover:to-green-800 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium flex items-center"
+            >
+              {loading ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  Memproses...
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Konfirmasi Terima
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default function RestockRequestsPage() {
+  const [requests, setRequests] = useState<RestockRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('semua');
+  const [selectedRequest, setSelectedRequest] = useState<RestockRequest | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showReceiveModal, setShowReceiveModal] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const router = useRouter();
+
+  const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+
+  // Fungsi untuk fetch data dengan authentication
+  const fetchRestockRequests = async () => {
+    try {
+      setIsRefreshing(true);
+      setError(null);
+      
+      const token = getAuthToken(); // <-- Sekarang berfungsi karena sudah didefinisikan di atas
+      
+      if (!token) {
+        setError('Token tidak ditemukan. Silakan login ulang.');
+        setLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+
+      const FULL_API_URL = `${API_BASE_URL}/requests/restock`;
+      console.log('Fetching from:', FULL_API_URL);
+
+      const response = await fetch(FULL_API_URL, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'ngrok-skip-browser-warning': 'true',
+        },
+        cache: 'no-store'
+      });
+      
+      console.log('Response status:', response.status);
+      
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error('Sesi telah berakhir. Silakan login ulang.');
+        }
+        if (response.status === 404) {
+          throw new Error('Endpoint tidak ditemukan.');
+        }
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+      
+      const responseText = await response.text();
+      console.log('Raw response text:', responseText);
+      
+      let data: ApiResponse;
+      try {
+        data = JSON.parse(responseText);
+      } catch (jsonError) {
+        console.error('JSON parse error:', jsonError);
+        throw new Error('Response bukan JSON valid');
+      }
+      
+      console.log('Parsed data:', data);
+      
+      if (data.success) {
+        setRequests(Array.isArray(data.data) ? data.data : []);
+      } else {
+        throw new Error(data.message || 'API gagal');
+      }
+    } catch (err) {
+      console.error('Error:', err);
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat memuat data');
+    } finally {
+      setLoading(false);
+      setIsRefreshing(false);
+    }
   };
 
+  useEffect(() => {
+    fetchRestockRequests();
+  }, []);
+
+  // ==================== FUNGSI FILTER ====================
+  
+  /**
+   * Fungsi untuk memeriksa apakah sebuah string mengandung search term
+   * Handle null/undefined values
+   */
+  const containsSearchTerm = (value: string | null | undefined, searchLower: string): boolean => {
+    if (!value) return false;
+    return value.toLowerCase().includes(searchLower);
+  };
+
+  /**
+   * Fungsi filtering yang ditingkatkan
+   */
+  const filterRequests = useCallback((requests: RestockRequest[], search: string, status: string) => {
+    // Jika search kosong dan status semua, return semua requests
+    if (!search.trim() && status === 'semua') {
+      return requests;
+    }
+
+    const searchLower = search.toLowerCase().trim();
+
+    return requests.filter(request => {
+      // Filter berdasarkan status terlebih dahulu
+      if (status !== 'semua' && request.status !== status) {
+        return false;
+      }
+
+      // Jika search kosong, return true (karena status sudah sesuai)
+      if (!searchLower) {
+        return true;
+      }
+
+      // ===== PENCARIAN DI SEMUA FIELD =====
+      
+      // 1. ID Request (konversi ke string)
+      if (request.id.toString().includes(searchLower)) {
+        return true;
+      }
+
+      // 2. Informasi Cabang
+      if (containsSearchTerm(request.cabangAdmin?.nama, searchLower) ||
+          containsSearchTerm(request.cabangAdmin?.alamat, searchLower) ||
+          containsSearchTerm(request.cabangAdmin?.telepon, searchLower) ||
+          containsSearchTerm(request.cabangAdmin?.penanggungJawab, searchLower)) {
+        return true;
+      }
+
+      // 3. Informasi Admin
+      if (containsSearchTerm(request.admin?.nama, searchLower) ||
+          containsSearchTerm(request.admin?.email, searchLower)) {
+        return true;
+      }
+
+      // 4. Catatan
+      if (containsSearchTerm(request.catatan, searchLower)) {
+        return true;
+      }
+
+      // 5. Status (dalam bahasa Indonesia)
+      if (request.status.toLowerCase().includes(searchLower)) {
+        return true;
+      }
+
+      // 6. Items/Produk
+      const hasMatchingItem = request.items.some(item => {
+        const subProduk = item.subProduk;
+        return containsSearchTerm(subProduk?.nama, searchLower) ||
+               containsSearchTerm(subProduk?.id, searchLower) ||
+               containsSearchTerm(subProduk?.satuan, searchLower) ||
+               item.jumlah.toString().includes(searchLower);
+      });
+
+      if (hasMatchingItem) {
+        return true;
+      }
+
+      // 7. Tanggal (format: "28 Feb 2025 14:30")
+      try {
+        const dateStr = formatDate(request.dibuatPada).toLowerCase();
+        if (dateStr.includes(searchLower)) {
+          return true;
+        }
+      } catch (e) {
+        // Abaikan error parsing tanggal
+      }
+
+      return false;
+    });
+  }, []);
+
+  // Gunakan useMemo untuk mengoptimalkan filtering
+  const filteredRequests = useMemo(() => {
+    return filterRequests(requests, searchTerm, statusFilter);
+  }, [requests, searchTerm, statusFilter, filterRequests]);
+
+  // Handler untuk membersihkan pencarian
+  const handleClearSearch = () => {
+    setSearchTerm('');
+  };
+
+  // ==================== AKHIR FUNGSI FILTER ====================
+
+  // Handler untuk menerima restock (barang datang)
+  const handleReceiveRestock = async (requestId: number, catatan: string = '') => {
+    try {
+      const token = getAuthToken();
+      
+      if (!token) {
+        alert('Token autentikasi tidak ditemukan. Silakan login ulang.');
+        return;
+      }
+
+      const receiveUrl = `${API_BASE_URL}/requests/restock/${requestId}/receive`;
+      console.log('Mengirim request ke:', receiveUrl);
+      
+      const response = await fetch(receiveUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ catatan }),
+      });
+
+      const responseText = await response.text();
+      console.log('Receive response:', responseText);
+      
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch (e) {
+        throw new Error('Format response tidak valid');
+      }
+      
+      if (response.ok && data.success) {
+        alert(`✅ Permintaan restock #${requestId} berhasil diterima!\n\nStok barang telah diperbarui.`);
+        fetchRestockRequests(); // Refresh data
+      } else {
+        throw new Error(data.message || 'Gagal menerima restock');
+      }
+    } catch (err) {
+      console.error('Error receiving restock:', err);
+      throw new Error(`❌ Gagal menerima restock: ${err instanceof Error ? err.message : 'Terjadi kesalahan'}`);
+    }
+  };
+
+  // Handler untuk update status
+  const handleUpdateStatus = async (requestId: number, newStatus: string) => {
+    if (!confirm(`Ubah status permintaan #${requestId} menjadi "${newStatus}"?`)) {
+      return;
+    }
+
+    try {
+      const token = getAuthToken();
+      if (!token) {
+        alert('Token autentikasi tidak ditemukan. Silakan login ulang.');
+        return;
+      }
+
+      const updateUrl = `${API_BASE_URL}/requests/restock/${requestId}/status`;
+      
+      const response = await fetch(updateUrl, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      const data = await response.json();
+      
+      if (response.ok && data.success) {
+        alert(`Status permintaan #${requestId} berhasil diubah`);
+        fetchRestockRequests();
+      } else {
+        throw new Error(data.message || 'Gagal mengupdate status');
+      }
+    } catch (err) {
+      console.error('Error updating status:', err);
+      alert(`Gagal mengupdate status: ${err instanceof Error ? err.message : 'Terjadi kesalahan'}`);
+    }
+  };
+
+  // Handler untuk buka modal menerima restock
+  const handleOpenReceiveModal = (request: RestockRequest) => {
+    if (request.status !== 'dikirim') {
+      alert('Hanya permintaan dengan status "dikirim" yang dapat diterima.');
+      return;
+    }
+    setSelectedRequest(request);
+    setShowReceiveModal(true);
+  };
+
+  // Hitung statistik
+  const stats = {
+    total: requests.length,
+    menunggu: requests.filter(r => r.status === 'menunggu').length,
+    dikirim: requests.filter(r => r.status === 'dikirim').length,
+    diterima: requests.filter(r => r.status === 'diterima').length,
+    ditolak: requests.filter(r => r.status === 'ditolak').length,
+  };
+
+  // Handler untuk lihat detail
+  const handleViewDetail = (request: RestockRequest) => {
+    setSelectedRequest(request);
+    setShowDetailModal(true);
+  };
+
+  // Export data ke CSV
+  const handleExportCSV = () => {
+    if (filteredRequests.length === 0) return;
+    
+    const headers = ['ID', 'Cabang', 'Admin', 'Status', 'Jumlah Item', 'Total Quantity', 'Dibuat Pada', 'Catatan'];
+    const csvData = filteredRequests.map(req => [
+      req.id,
+      `"${req.cabangAdmin.nama}"`,
+      `"${req.admin.nama}"`,
+      req.status,
+      req.items.length,
+      req.items.reduce((sum, item) => sum + item.jumlah, 0),
+      formatDate(req.dibuatPada),
+      `"${(req.catatan || '').replace(/"/g, '""')}"`
+    ]);
+
+    const csvContent = [headers.join(','), ...csvData.map(row => row.join(','))].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `permintaan-restock-${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  };
+
+  // Handler untuk buat permintaan baru
+  const handleCreateNewRequest = () => {
+    router.push("/admin/incoming/create");
+  };
+  
+  // Render loading state
+  if (loading && !isRefreshing) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex items-center justify-center h-96">
+            <div className="text-center">
+              <div className="inline-block animate-spin rounded-full h-12 w-12 border-[3px] border-current border-t-transparent text-blue-600"></div>
+              <p className="mt-4 text-gray-600 font-medium">Memuat data permintaan restock...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-white p-6">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold text-gray-800 flex items-center gap-3">
-                <Package className="w-8 h-8 text-green-600" />
-                Barang Masuk dari Super Admin
-              </h1>
-              <p className="text-gray-600 mt-2">Monitor dan kelola stok yang datang dari pusat</p>
+              <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Permintaan Restock</h1>
+              <p className="text-gray-600 mt-2">Kelola permintaan restock barang dari berbagai cabang</p>
             </div>
-            <div className="flex gap-3">
-              <button className="px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center gap-2">
-                <RefreshCw className="w-4 h-4" />
-                Refresh
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleCreateNewRequest}
+                className="inline-flex items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Buat Permintaan
               </button>
-              <button className="px-6 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 flex items-center gap-2 shadow-sm hover:shadow-md transition-shadow">
-                <Package className="w-5 h-5" />
-                Request Baru ke Super Admin
+              <button
+                onClick={handleExportCSV}
+                disabled={filteredRequests.length === 0}
+                className={`inline-flex items-center px-4 py-2.5 border border-gray-300 rounded-lg shadow-sm text-sm font-medium ${
+                  filteredRequests.length === 0 
+                    ? 'text-gray-400 bg-gray-100 cursor-not-allowed' 
+                    : 'text-gray-700 bg-white hover:bg-gray-50'
+                }`}
+              >
+                <Download className="h-4 w-4 mr-2" />
+                Export CSV
+              </button>
+              <button
+                onClick={fetchRestockRequests}
+                className="inline-flex items-center px-4 py-2.5 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800"
+              >
+                <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+                {isRefreshing ? 'Memuat...' : 'Refresh'}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Stats Overview */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-gray-500 text-sm">Total Request</p>
-                <p className="text-2xl font-bold text-gray-800 mt-1">{stats.total}</p>
+        {/* Error Display */}
+        {error && (
+          <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-5">
+            <div className="flex items-center">
+              <AlertCircle className="h-6 w-6 text-red-600 mr-3" />
+              <div className="flex-1">
+                <h3 className="text-lg font-medium text-red-800">Terjadi Kesalahan</h3>
+                <p className="text-red-700 mt-1">{error}</p>
+                {error.includes('Token') || error.includes('Sesi') ? (
+                  <div className="mt-3">
+                    <a
+                      href="/login"
+                      className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700"
+                    >
+                      Login Ulang
+                    </a>
+                  </div>
+                ) : (
+                  <button
+                    onClick={fetchRestockRequests}
+                    className="mt-3 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                  >
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Coba Lagi
+                  </button>
+                )}
               </div>
-              <div className="p-2 bg-gray-50 rounded-lg">
-                <Package className="w-6 h-6 text-gray-600" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-gray-500 text-sm">Menunggu</p>
-                <p className="text-2xl font-bold text-gray-800 mt-1">{stats.pending}</p>
-              </div>
-              <div className="p-2 bg-yellow-50 rounded-lg">
-                <Clock className="w-6 h-6 text-yellow-600" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-gray-500 text-sm">Diproses</p>
-                <p className="text-2xl font-bold text-gray-800 mt-1">{stats.processing}</p>
-              </div>
-              <div className="p-2 bg-blue-50 rounded-lg">
-                <Package className="w-6 h-6 text-blue-600" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-gray-500 text-sm">Dikirim</p>
-                <p className="text-2xl font-bold text-gray-800 mt-1">{stats.shipped}</p>
-              </div>
-              <div className="p-2 bg-purple-50 rounded-lg">
-                <Truck className="w-6 h-6 text-purple-600" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-gray-500 text-sm">Diterima</p>
-                <p className="text-2xl font-bold text-gray-800 mt-1">{stats.delivered}</p>
-              </div>
-              <div className="p-2 bg-green-50 rounded-lg">
-                <CheckCircle className="w-6 h-6 text-green-600" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Notification Banner */}
-        {stats.shipped > 0 && (
-          <div className="mb-6 bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-100 rounded-xl p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Bell className="w-6 h-6 text-blue-600" />
-                <div>
-                  <h3 className="font-semibold text-gray-800">Ada {stats.shipped} pengiriman dalam perjalanan!</h3>
-                  <p className="text-gray-600">Barang dari Super Admin sedang dikirim ke cabang Anda.</p>
-                </div>
-              </div>
-              <button className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm font-medium">
-                Lihat Detail
-              </button>
             </div>
           </div>
         )}
 
-        {/* Filter Section */}
-        <div className="bg-white border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
-          <div className="flex flex-col lg:flex-row gap-4 justify-between">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  type="text"
-                  placeholder="Cari ID request, tracking number, atau barang..."
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
+        {/* Stats Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 mb-8">
+          <StatCard 
+            title="Total Permintaan" 
+            value={stats.total} 
+            icon={Package} 
+            color="bg-blue-50 text-blue-600" 
+          />
+          <StatCard 
+            title="Menunggu" 
+            value={stats.menunggu} 
+            icon={Clock} 
+            color="bg-yellow-50 text-yellow-600" 
+          />
+          <StatCard 
+            title="Dikirim" 
+            value={stats.dikirim} 
+            icon={Truck} 
+            color="bg-blue-50 text-blue-600" 
+          />
+          <StatCard 
+            title="Diterima" 
+            value={stats.diterima} 
+            icon={CheckCircle} 
+            color="bg-green-50 text-green-600" 
+          />
+          <StatCard 
+            title="Ditolak" 
+            value={stats.ditolak} 
+            icon={X} 
+            color="bg-red-50 text-red-600" 
+          />
+        </div>
+
+        {/* Filters */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 md:p-6 mb-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3.5 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Cari berdasarkan ID, cabang, admin, produk, atau catatan..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-11 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+              />
+              {searchTerm && (
+                <button
+                  onClick={handleClearSearch}
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Filter className="h-5 w-5 text-gray-400" />
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none min-w-[150px]"
+                >
+                  <option value="semua">Semua Status</option>
+                  <option value="menunggu">Menunggu</option>
+                  <option value="dikirim">Dikirim</option>
+                  <option value="diterima">Diterima</option>
+                  <option value="ditolak">Ditolak</option>
+                </select>
               </div>
             </div>
-            
-            <div className="flex gap-3">
-              <select
-                className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white min-w-[150px]"
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-              >
-                <option value="all">Semua Status</option>
-                <option value="pending">Menunggu</option>
-                <option value="processing">Diproses</option>
-                <option value="shipped">Dikirim</option>
-                <option value="delivered">Diterima</option>
-              </select>
-              
-              <button className="px-4 py-3 bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100 flex items-center gap-2">
-                <Calendar className="w-4 h-4" />
-                Filter Tanggal
-              </button>
-              
-              <button className="px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center gap-2">
-                <Download className="w-4 h-4" />
-                Export
-              </button>
+          </div>
+          
+          {/* Info hasil pencarian */}
+          {searchTerm && (
+            <div className="mt-3 text-sm text-gray-600">
+              Ditemukan <span className="font-semibold text-blue-600">{filteredRequests.length}</span> hasil untuk "{searchTerm}"
             </div>
+          )}
+        </div>
+
+        {/* Table */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">ID</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Cabang</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Admin</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Status</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Jumlah Item</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Dibuat Pada</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {filteredRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center">
+                      <div className="text-gray-500">
+                        <Package className="h-12 w-12 mx-auto text-gray-300 mb-3" />
+                        <p className="font-medium text-gray-600">Tidak ada data permintaan restock</p>
+                        {searchTerm && (
+                          <p className="mt-1 text-sm">
+                            Tidak ditemukan hasil untuk "{searchTerm}"
+                            <button
+                              onClick={handleClearSearch}
+                              className="ml-2 text-blue-600 hover:text-blue-800 font-medium"
+                            >
+                              Hapus pencarian
+                            </button>
+                          </p>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRequests.map((request) => (
+                    <tr key={request.id} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center">
+                          <div className="w-8 h-8 flex items-center justify-center bg-blue-50 text-blue-700 font-semibold rounded-lg mr-3">#</div>
+                          <div>
+                            <div className="text-sm font-semibold text-gray-900">#{request.id}</div>
+                            <div className="text-xs text-gray-500">{getRelativeTime(request.dibuatPada)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium text-gray-900">{request.cabangAdmin.nama}</div>
+                        <div className="text-sm text-gray-500 truncate max-w-[200px]">{request.cabangAdmin.alamat}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium text-gray-900">{request.admin.nama}</div>
+                        <div className="text-sm text-gray-500 truncate max-w-[200px]">{request.admin.email}</div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <StatusBadge status={request.status} />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-gray-900 font-medium">{request.items.length} item</div>
+                        <div className="text-sm text-gray-500">
+                          Total: <span className="font-semibold">{request.items.reduce((sum, item) => sum + item.jumlah, 0)}</span> unit
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900">{formatDate(request.dibuatPada)}</div>
+                        {request.dikirimPada && (
+                          <div className="text-xs text-gray-500">Dikirim: {formatDate(request.dikirimPada)}</div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleViewDetail(request)}
+                            className="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50"
+                          >
+                            <Eye className="h-3.5 w-3.5 mr-1.5" />
+                            Detail
+                          </button>
+                          
+                          {request.status === 'menunggu' && (
+                            <>
+                              <button
+                                onClick={() => handleUpdateStatus(request.id, 'dikirim')}
+                                className="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                              >
+                                <Truck className="h-3.5 w-3.5 mr-1.5" />
+                                Kirim
+                              </button>
+                              <button
+                                onClick={() => handleUpdateStatus(request.id, 'ditolak')}
+                                className="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50"
+                              >
+                                <X className="h-3.5 w-3.5 mr-1.5" />
+                                Tolak
+                              </button>
+                            </>
+                          )}
+                          
+                          {request.status === 'dikirim' && (
+                            <>
+                              <button
+                                onClick={() => handleOpenReceiveModal(request)}
+                                className="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md text-white bg-green-600 hover:bg-green-700"
+                              >
+                                <ArrowDownCircle className="h-3.5 w-3.5 mr-1.5" />
+                                Terima Barang
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Incoming Items List */}
-        <div className="space-y-6">
-          {filteredItems.map((item) => {
-            const statusInfo = getStatusInfo(item.status);
-            const StatusIcon = statusInfo.icon;
-            
-            return (
-              <div key={item.id} className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden hover:shadow-md transition-shadow">
-                {/* Header */}
-                <div className="p-6 border-b border-gray-100">
-                  <div className="flex flex-col lg:flex-row justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-4">
-                          <div className={`px-4 py-2 rounded-lg border flex items-center gap-2 ${statusInfo.color}`}>
-                            <StatusIcon className="w-4 h-4" />
-                            <span className="font-medium">{statusInfo.label}</span>
-                          </div>
-                          <div className="text-sm text-gray-600">
-                            Request ID: <span className="font-mono font-bold text-gray-800">{item.requestId}</span>
-                          </div>
-                          <div className="text-sm text-gray-600">
-                            Priority: <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                              item.priority === "high" ? "bg-red-100 text-red-700" :
-                              item.priority === "medium" ? "bg-yellow-100 text-yellow-700" :
-                              "bg-green-100 text-green-700"
-                            }`}>
-                              {item.priority}
-                            </span>
-                          </div>
+        {/* Pagination Info */}
+        {filteredRequests.length > 0 && (
+          <div className="mt-6 flex items-center justify-between bg-white px-6 py-4 rounded-xl shadow-sm border border-gray-100">
+            <div className="text-sm text-gray-700">
+              Menampilkan <span className="font-semibold">{filteredRequests.length}</span> dari{' '}
+              <span className="font-semibold">{requests.length}</span> permintaan
+            </div>
+            {searchTerm && (
+              <div className="text-sm text-gray-500">
+                <button
+                  onClick={handleClearSearch}
+                  className="text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  Hapus pencarian
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Modal Detail */}
+        {showDetailModal && selectedRequest && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+            <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="p-6 md:p-8">
+                <div className="flex items-center justify-between mb-6">
+                  <div>
+                    <h3 className="text-xl md:text-2xl font-bold text-gray-900">
+                      Detail Permintaan Restock #{selectedRequest.id}
+                    </h3>
+                    <p className="text-gray-600 mt-1">Dibuat oleh {selectedRequest.admin.nama}</p>
+                  </div>
+                  <button
+                    onClick={() => setShowDetailModal(false)}
+                    className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-2 rounded-full"
+                  >
+                    <X className="h-6 w-6" />
+                  </button>
+                </div>
+
+                {/* Informasi Utama */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                  <div className="space-y-6">
+                    <div className="bg-blue-50 rounded-xl p-5 border border-blue-100">
+                      <h4 className="text-sm font-semibold text-blue-800 mb-3">Informasi Cabang</h4>
+                      <p className="text-gray-900 font-semibold">{selectedRequest.cabangAdmin.nama}</p>
+                      <p className="text-sm text-gray-600">{selectedRequest.cabangAdmin.alamat}</p>
+                      <p className="text-sm text-gray-600">Telp: {selectedRequest.cabangAdmin.telepon}</p>
+                      <p className="text-sm text-gray-600">Penanggung Jawab: {selectedRequest.cabangAdmin.penanggungJawab}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-6">
+                    <div className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm">
+                      <h4 className="text-sm font-semibold text-gray-700 mb-3">Status & Timeline</h4>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-600">Status:</span>
+                          <StatusBadge status={selectedRequest.status} />
                         </div>
-                        <div className="text-right">
-                          <p className="text-sm text-gray-500">ID Pengiriman</p>
-                          <p className="font-mono font-bold text-gray-800">{item.id}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {/* From Super Admin */}
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center gap-3 mb-3">
-                            <div className="p-2 bg-white rounded-lg">
-                              <Building className="w-5 h-5 text-green-600" />
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-gray-800">Dari Super Admin</h4>
-                              <p className="text-sm text-gray-600">{item.fromSuperAdmin}</p>
-                            </div>
+                        <div className="space-y-1.5 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-gray-600">Dibuat:</span>
+                            <span className="font-medium">{formatDate(selectedRequest.dibuatPada)}</span>
                           </div>
-                          <div className="space-y-2">
+                          {selectedRequest.dikirimPada && (
                             <div className="flex justify-between">
-                              <span className="text-sm text-gray-600">Tanggal Request:</span>
-                              <span className="font-medium text-gray-800">{item.requestDate}</span>
+                              <span className="text-gray-600">Dikirim:</span>
+                              <span className="font-medium">{formatDate(selectedRequest.dikirimPada)}</span>
                             </div>
+                          )}
+                          {selectedRequest.diterimaPada && (
                             <div className="flex justify-between">
-                              <span className="text-sm text-gray-600">Estimasi Tiba:</span>
-                              <span className="font-medium text-gray-800">{item.estimatedArrival}</span>
-                            </div>
-                          </div>
-                        </div>
-                        
-                        {/* Shipping Info */}
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center gap-3 mb-3">
-                            <div className="p-2 bg-white rounded-lg">
-                              <Truck className="w-5 h-5 text-blue-600" />
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-gray-800">Info Pengiriman</h4>
-                              <p className="text-sm text-gray-600">
-                                {item.shippingMethod || "Belum ditentukan"}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="space-y-2">
-                            {item.trackingNumber && (
-                              <div className="flex justify-between">
-                                <span className="text-sm text-gray-600">Tracking No:</span>
-                                <span className="font-mono text-sm text-gray-800">{item.trackingNumber}</span>
-                              </div>
-                            )}
-                            {item.driver && (
-                              <div className="flex justify-between">
-                                <span className="text-sm text-gray-600">Driver:</span>
-                                <span className="font-medium text-gray-800">{item.driver.name}</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        
-                        {/* Status Timeline */}
-                        <div className="p-4 bg-gray-50 rounded-lg">
-                          <div className="flex items-center gap-3 mb-3">
-                            <div className="p-2 bg-white rounded-lg">
-                              <Calendar className="w-5 h-5 text-purple-600" />
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-gray-800">Status Timeline</h4>
-                              <p className="text-sm text-gray-600">Perkiraan tiba: {item.estimatedArrival}</p>
-                            </div>
-                          </div>
-                          {item.actualArrival && (
-                            <div className="p-3 bg-green-50 border border-green-100 rounded">
-                              <p className="text-sm text-green-700">
-                                <CheckCircle className="w-4 h-4 inline mr-2" />
-                                Diterima: {item.actualArrival}
-                              </p>
+                              <span className="text-gray-600">Diterima:</span>
+                              <span className="font-medium">{formatDate(selectedRequest.diterimaPada)}</span>
                             </div>
                           )}
                         </div>
@@ -461,160 +1023,138 @@ const IncomingPage = () => {
                   </div>
                 </div>
 
-                {/* Items List */}
-                <div className="p-6">
+                {/* Daftar Barang */}
+                <div className="mb-8">
                   <div className="flex items-center justify-between mb-4">
-                    <h4 className="font-semibold text-gray-800 flex items-center gap-2">
-                      <Package className="w-5 h-5 text-green-600" />
-                      Barang yang Dikirim ({item.totalItems} items)
-                    </h4>
+                    <h4 className="text-lg font-semibold text-gray-900">Barang yang Diminta</h4>
                     <div className="text-sm text-gray-600">
-                      Shipping: <span className="font-medium text-gray-800">{item.shippingMethod || "-"}</span>
+                      {selectedRequest.items.length} jenis barang | Total: {selectedRequest.items.reduce((sum, item) => sum + item.jumlah, 0)} unit
                     </div>
                   </div>
-                  
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full">
-                      <thead>
-                        <tr className="border-b border-gray-200">
-                          <th className="pb-3 text-left text-sm font-semibold text-gray-700">No</th>
-                          <th className="pb-3 text-left text-sm font-semibold text-gray-700">Nama Barang</th>
-                          <th className="pb-3 text-left text-sm font-semibold text-gray-700">Jumlah</th>
-                          <th className="pb-3 text-left text-sm font-semibold text-gray-700">Satuan</th>
-                          <th className="pb-3 text-left text-sm font-semibold text-gray-700">Status</th>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">No</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Nama Produk</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Jumlah</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Satuan</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase">Stok Saat Ini</th>
                         </tr>
                       </thead>
-                      <tbody>
-                        {item.items.map((product, index) => (
-                          <tr key={index} className="border-b border-gray-100 last:border-b-0">
-                            <td className="py-3 text-gray-600">{index + 1}</td>
-                            <td className="py-3 font-medium text-gray-800">{product.name}</td>
-                            <td className="py-3">
-                              <span className="px-3 py-1 bg-blue-50 text-blue-700 rounded-full font-semibold">
-                                {product.quantity}
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {selectedRequest.items.map((item, index) => (
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <div className="text-sm text-gray-900 font-medium">{index + 1}</div>
+                            </td>
+                            <td className="px-4 py-4">
+                              <div className="text-sm font-medium text-gray-900">{item.subProduk.nama}</div>
+                              <div className="text-xs text-gray-500">SKU: {item.subProduk.id}</div>
+                            </td>
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-semibold">
+                                {item.jumlah}
                               </span>
                             </td>
-                            <td className="py-3 text-gray-600">{product.unit}</td>
-                            <td className="py-3">
-                              <div className="flex items-center gap-2">
-                                <div className={`w-2 h-2 rounded-full ${
-                                  item.status === "delivered" ? "bg-green-500" :
-                                  item.status === "shipped" ? "bg-purple-500" :
-                                  item.status === "processing" ? "bg-blue-500" :
-                                  "bg-yellow-500"
-                                }`}></div>
-                                <span className="text-sm text-gray-700">
-                                  {item.status === "delivered" ? "Telah Diterima" :
-                                   item.status === "shipped" ? "Dalam Perjalanan" :
-                                   item.status === "processing" ? "Diproses" :
-                                   "Menunggu"}
-                                </span>
-                              </div>
+                            <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                              {item.subProduk.satuan}
+                            </td>
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
+                                item.subProduk.stok < item.jumlah 
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-green-100 text-green-800'
+                              }`}>
+                                {item.subProduk.stok} unit
+                              </span>
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  
-                  {/* Notes */}
-                  {item.notes && (
-                    <div className="mt-4 p-4 bg-blue-50 border border-blue-100 rounded-lg">
-                      <div className="flex items-start gap-3">
-                        <AlertCircle className="w-5 h-5 text-blue-600 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-gray-800 mb-1">Catatan:</p>
-                          <p className="text-gray-700">{item.notes}</p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Driver Info */}
-                  {item.driver && (
-                    <div className="mt-4 p-4 bg-gray-50 border border-gray-100 rounded-lg">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <User className="w-5 h-5 text-gray-600" />
-                          <div>
-                            <p className="font-medium text-gray-800">Driver: {item.driver.name}</p>
-                            <p className="text-sm text-gray-600">Telepon: {item.driver.phone}</p>
-                          </div>
-                        </div>
-                        <button className="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center gap-2">
-                          <Phone className="w-4 h-4" />
-                          Hubungi Driver
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                {/* Action Buttons */}
-                <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
-                  <div className="text-sm text-gray-500">
-                    {item.trackingNumber ? (
-                      <>Tracking: <span className="font-mono font-medium text-gray-800">{item.trackingNumber}</span></>
-                    ) : (
-                      "Belum ada tracking number"
-                    )}
+                {/* Catatan */}
+                {selectedRequest.catatan && (
+                  <div className="mb-6">
+                    <h4 className="text-sm font-semibold text-gray-700 mb-2">Catatan:</h4>
+                    <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                      <p className="text-gray-700">{selectedRequest.catatan}</p>
+                    </div>
                   </div>
+                )}
+
+                {/* Actions */}
+                <div className="flex flex-col sm:flex-row justify-end gap-3 pt-6 border-t">
+                  {selectedRequest.status === 'dikirim' && (
+                    <button
+                      onClick={() => {
+                        setShowDetailModal(false);
+                        setTimeout(() => handleOpenReceiveModal(selectedRequest), 100);
+                      }}
+                      className="inline-flex items-center justify-center px-4 py-2.5 border border-transparent rounded-lg text-white bg-green-600 hover:bg-green-700"
+                    >
+                      <PackageCheck className="h-4 w-4 mr-2" />
+                      Terima Barang Datang
+                    </button>
+                  )}
                   
-                  <div className="flex gap-3">
-                    <button className="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center gap-2">
-                      <Eye className="w-4 h-4" />
-                      Detail
+                  <button
+                    onClick={() => {
+                      const printWindow = window.open('', '_blank');
+                      if (printWindow) {
+                        printWindow.document.write(`
+                          <html><head><title>Detail Permintaan #${selectedRequest.id}</title></head>
+                          <body><h1>Detail Permintaan Restock #${selectedRequest.id}</h1></body></html>
+                        `);
+                        printWindow.document.close();
+                        printWindow.print();
+                      }
+                    }}
+                    className="inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-gray-700 bg-white hover:bg-gray-50"
+                  >
+                    <Printer className="h-4 w-4 mr-2" />
+                    Cetak Detail
+                  </button>
+                  
+                  {selectedRequest.status === 'menunggu' && (
+                    <button
+                      onClick={() => {
+                        setShowDetailModal(false);
+                        setTimeout(() => handleUpdateStatus(selectedRequest.id, 'dikirim'), 100);
+                      }}
+                      className="inline-flex items-center justify-center px-4 py-2.5 border border-transparent rounded-lg text-white bg-blue-600 hover:bg-blue-700"
+                    >
+                      <Truck className="h-4 w-4 mr-2" />
+                      Setujui & Kirim
                     </button>
-                    
-                    {item.status === "shipped" && (
-                      <button className="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 flex items-center gap-2">
-                        <CheckCircle className="w-4 h-4" />
-                        Konfirmasi Diterima
-                      </button>
-                    )}
-                    
-                    {item.status === "delivered" && (
-                      <button className="px-4 py-2 bg-green-50 text-green-700 border border-green-200 rounded-lg hover:bg-green-100 flex items-center gap-2">
-                        <CheckSquare className="w-4 h-4" />
-                        Masuk ke Inventory
-                      </button>
-                    )}
-                    
-                    {item.status === "pending" && (
-                      <button className="px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 flex items-center gap-2">
-                        <XCircle className="w-4 h-4" />
-                        Batalkan Request
-                      </button>
-                    )}
-                    
-                    <button className="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 flex items-center gap-2">
-                      <Mail className="w-4 h-4" />
-                      Hubungi Super Admin
-                    </button>
-                  </div>
+                  )}
+                  
+                  <button
+                    onClick={() => setShowDetailModal(false)}
+                    className="inline-flex items-center justify-center px-4 py-2.5 border border-gray-300 rounded-lg text-gray-700 bg-white hover:bg-gray-50"
+                  >
+                    Tutup
+                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-
-        {/* Empty State */}
-        {filteredItems.length === 0 && (
-          <div className="text-center py-12">
-            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Package className="w-8 h-8 text-gray-400" />
             </div>
-            <h3 className="text-xl font-semibold text-gray-600 mb-2">Tidak ada barang masuk ditemukan</h3>
-            <p className="text-gray-500">Coba ubah filter pencarian Anda atau buat request baru ke Super Admin</p>
-            <button className="mt-4 px-6 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 flex items-center gap-2 mx-auto">
-              <Package className="w-5 h-5" />
-              Request Stok ke Super Admin
-            </button>
           </div>
         )}
+
+        {/* Modal Menerima Restock */}
+        <ReceiveRestockModal
+          isOpen={showReceiveModal}
+          onClose={() => {
+            setShowReceiveModal(false);
+            setSelectedRequest(null);
+          }}
+          request={selectedRequest}
+          onReceive={handleReceiveRestock}
+        />
       </div>
     </div>
   );
-};
-
-export default IncomingPage;
+}

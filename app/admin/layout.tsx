@@ -1,42 +1,31 @@
-// app/admin/layout.tsx - Updated dengan sticky sidebar
+// app/admin/layout.tsx - Updated with Active State Logic
+"use client"; // Tambahkan ini agar bisa menggunakan usePathname
+
 import { 
   LayoutDashboard, 
   Package, 
-  Truck, 
-  FileText, 
   Inbox, 
   BarChart3, 
-  Users,
-  Bell,
-  Settings,
-  LogOut,
-  Home,
-  CheckCircle,
-  AlertTriangle,
-  MessageSquare
+  Bell, 
+  Settings, 
+  LogOut, 
+  Home, 
+  AlertTriangle, 
+  MessageSquare 
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation"; // Hook untuk deteksi path aktif
 import { ReactNode } from "react";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname(); // Ambil path saat ini
+
   const menuItems = [
     {
       title: "Dashboard",
       icon: <LayoutDashboard size={20} />,
       path: "/admin/dashboard",
       badge: null
-    },
-    {
-      title: "Request Customer",
-      icon: <FileText size={20} />,
-      path: "/admin/requests",
-      badge: 12
-    },
-    {
-      title: "Pengiriman Barang",
-      icon: <Truck size={20} />,
-      path: "/admin/deliveries",
-      badge: 3
     },
     {
       title: "Barang Masuk",
@@ -49,133 +38,114 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       title: "Inventory Stok",
       icon: <Package size={20} />,
       path: "/admin/stok",
-      badge: <AlertTriangle className="w-3 h-3 text-yellow-600" />
+      badge: <AlertTriangle className="w-3 h-3 text-amber-500" />,
+      subtext: "Monitoring stok "
     },
-    {
-      title: "Data Customer",
-      icon: <Users size={20} />,
-      path: "/admin/customers",
-      badge: null
-    },
-    {
-      title: "Laporan",
-      icon: <BarChart3 size={20} />,
-      path: "/admin/reports",
-      badge: null
-    },
+    
   ];
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      {/* Sidebar - Warna hijau tua - STICKY */}
-      <div className="w-64 bg-gradient-to-b from-emerald-900 to-green-900 flex flex-col shadow-xl sticky top-0 h-screen">
-        {/* Logo & Header */}
-        <div className="p-6 border-b border-emerald-800">
+    <div className="flex min-h-screen bg-slate-50">
+      {/* Sidebar */}
+      <div className="w-64 bg-gradient-to-b from-slate-900 to-blue-950 flex flex-col shadow-xl sticky top-0 h-screen">
+        {/* Logo Section */}
+        <div className="p-6 border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
+            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
               <Package className="text-white" size={24} />
             </div>
             <div>
               <div className="text-lg font-bold text-white">Admin Panel</div>
-              <div className="text-xs text-emerald-300">Cabang Jakarta Pusat</div>
+              <div className="text-xs text-blue-300">Cabang Jakarta Pusat</div>
             </div>
           </div>
         </div>
 
-        {/* Menu Label */}
-        <div className="px-6 pt-6 pb-3">
-          <span className="text-xs font-semibold text-emerald-300 uppercase tracking-wider">
-            Main Menu
-          </span>
+        <div className="px-6 pt-6 pb-3 text-xs font-semibold text-blue-300 uppercase tracking-wider">
+          Main Menu
         </div>
 
         {/* Navigation Menu */}
         <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
-          {menuItems.map((item) => (
-            <Link key={item.path} href={item.path}>
-              <div className="group relative">
-                <div className={`
-                  flex items-center justify-between rounded-lg px-4 py-3 
-                  transition-all duration-200
-                  ${item.path === "/admin/dashboard" 
-                    ? 'bg-emerald-800 text-white shadow-md' 
-                    : 'text-emerald-100 hover:bg-emerald-800 hover:text-white'
-                  }
-                `}>
-                  <div className="flex items-center gap-3">
-                    <div className={`
-                      transition-transform duration-200
-                      ${item.path === "/admin/dashboard" 
-                        ? 'text-white' 
-                        : 'text-emerald-300 group-hover:text-white'
-                      }
-                    `}>
-                      {item.icon}
+          {menuItems.map((item) => {
+            // Cek apakah item ini sedang aktif
+            const isActive = pathname === item.path;
+
+            return (
+              <Link key={item.path} href={item.path}>
+                <div className="group relative">
+                  <div className={`
+                    flex items-center justify-between rounded-lg px-4 py-3 
+                    transition-all duration-200
+                    ${isActive 
+                      ? 'bg-blue-600/90 text-white shadow-lg ring-1 ring-blue-400/30' // Style saat AKTIF
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white' // Style saat TIDAK AKTIF
+                    }
+                  `}>
+                    <div className="flex items-center gap-3">
+                      <div className={`
+                        transition-transform duration-200
+                        ${isActive ? 'text-white scale-110' : 'text-blue-400 group-hover:text-white'}
+                      `}>
+                        {item.icon}
+                      </div>
+                      <div className="flex flex-col">
+                        <span className={`text-sm font-medium ${isActive ? 'font-bold' : ''}`}>
+                          {item.title}
+                        </span>
+                        {item.subtext && (
+                          <span className={`text-xs opacity-75 ${isActive ? 'text-blue-100' : 'text-blue-400'}`}>
+                            {item.subtext}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{item.title}</span>
-                      {item.subtext && (
-                        <span className="text-xs text-emerald-400 opacity-75">{item.subtext}</span>
-                      )}
-                    </div>
+                    
+                    {item.badge && (
+                      <div className={`
+                        flex items-center justify-center
+                        ${typeof item.badge === 'number' 
+                          ? 'bg-rose-500 text-white text-xs font-bold min-w-5 h-5 px-1 rounded-full' 
+                          : ''
+                        }
+                      `}>
+                        {item.badge}
+                      </div>
+                    )}
                   </div>
                   
-                  {item.badge && (
-                    <div className={`
-                      flex items-center justify-center
-                      ${typeof item.badge === 'number' 
-                        ? 'bg-red-500 text-white text-xs font-bold min-w-5 h-5 px-1 rounded-full' 
-                        : ''
-                      }
-                    `}>
-                      {typeof item.badge === 'number' ? item.badge : item.badge}
-                    </div>
-                  )}
+                  {/* Indikator Garis Samping - Hanya muncul/lebih terang jika aktif */}
+                  <div className={`
+                    absolute left-0 top-1/2 -translate-y-1/2 w-1 rounded-r-full transition-all duration-300
+                    ${isActive 
+                      ? 'h-8 bg-blue-400 opacity-100' 
+                      : 'h-0 bg-slate-600 opacity-0 group-hover:opacity-100 group-hover:h-6'
+                    }
+                  `}></div>
                 </div>
-                
-                {/* Hover effect line */}
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-0 bg-gradient-to-b from-green-400 to-emerald-500 rounded-r-full opacity-0 group-hover:opacity-100 group-hover:h-8 transition-all duration-300"></div>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </nav>
 
-        {/* Bottom Section */}
-        <div className="mt-auto border-t border-emerald-800 p-4 space-y-2">
-          {/* Notifications */}
-          <Link href="/admin/notifications">
-            <div className="flex items-center justify-between px-4 py-3 rounded-lg text-emerald-100 hover:bg-emerald-800 transition-colors">
-              <div className="flex items-center gap-3">
-                <Bell size={18} className="text-emerald-300" />
-                <span className="text-sm font-medium">Notifications</span>
-              </div>
-              <div className="bg-red-500 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                3
-              </div>
-            </div>
-          </Link>
-
-          {/* Settings */}
-          <Link href="/admin/settings">
-            <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-emerald-100 hover:bg-emerald-800 transition-colors">
-              <Settings size={18} className="text-emerald-300" />
+        {/* User & Settings Section Tetap Sama... */}
+        <div className="mt-auto border-t border-slate-800 p-4 space-y-2">
+           <Link href="/admin/settings">
+            <div className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${pathname === '/admin/settings' ? 'bg-slate-800 text-white' : 'text-slate-200 hover:bg-slate-800'}`}>
+              <Settings size={18} className="text-blue-400" />
               <span className="text-sm font-medium">Settings</span>
             </div>
           </Link>
-
-          {/* User Profile & Logout */}
-          <div className="pt-2 border-t border-emerald-800">
+          <div className="pt-2 border-t border-slate-800">
             <div className="flex items-center justify-between px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                  AJ
-                </div>
+              <div className="flex items-center gap-3 text-white">
+                <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-xs font-bold">AJ</div>
                 <div>
-                  <div className="text-sm font-medium text-white">Admin Jakarta</div>
-                  <div className="text-xs text-emerald-300">admin@company.com</div>
+                  <div className="text-sm font-medium">Admin Jakarta</div>
+                  <div className="text-xs text-blue-400">admin@company.com</div>
                 </div>
               </div>
-              <button className="p-2 text-emerald-300 hover:text-white hover:bg-emerald-800 rounded-lg transition-colors">
+              <button className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg">
                 <LogOut size={18} />
               </button>
             </div>
@@ -183,47 +153,26 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* Main Content Area - SCROLLABLE */}
+      {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Top Bar - STICKY */}
-        <div className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+        {/* Top Bar */}
+        <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-4">
-            <button className="p-2 hover:bg-gray-100 rounded-lg text-gray-600">
+            <button className="p-2 hover:bg-slate-100 rounded-lg text-slate-600">
               <Home size={20} />
             </button>
-            <div className="text-gray-600">/</div>
-            <div className="font-medium text-gray-800">Dashboard</div>
+            <div className="text-slate-300">/</div>
+            <div className="font-medium text-slate-800 capitalize">
+              {pathname.split("/").pop()?.replace("-", " ")}
+            </div>
           </div>
           
-          <div className="flex items-center gap-4">
-            {/* Quick Stats */}
-            <div className="hidden md:flex items-center gap-6">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                <span className="text-sm text-gray-600">Online</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <MessageSquare size={16} className="text-gray-400" />
-                <span className="text-sm text-gray-600">Live Chat</span>
-              </div>
-            </div>
-            
-            {/* Date */}
-            <div className="px-4 py-2 bg-gray-50 rounded-lg">
-              <div className="text-sm text-gray-700">
-                {new Date().toLocaleDateString('id-ID', { 
-                  weekday: 'long', 
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric' 
-                })}
-              </div>
-            </div>
+          <div className="px-4 py-2 bg-slate-50 rounded-lg border border-slate-100 text-sm text-slate-700 font-medium">
+            {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </div>
         </div>
 
-        {/* Page Content - SCROLLABLE */}
-        <div className="flex-1 overflow-y-auto bg-gradient-to-br from-green-50 to-emerald-50">
+        <div className="flex-1 overflow-y-auto bg-gradient-to-br from-white to-blue-50/20">
           {children}
         </div>
       </div>
